@@ -1,0 +1,35 @@
+# Skill Atlas
+
+A privacy-safe static dashboard shell for browsing a Skill catalog.
+
+## Run locally
+
+Open `index.html` directly in a browser. No Node.js, Python, package manager, server, API key, database, or external service is required.
+
+For a local HTTP server, use any static file server, for example:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000>.
+
+## Included
+
+- Search by Skill name, category, and description
+- Category and source filters
+- Grid and list views
+- Favorites stored in browser `localStorage`
+- Light and dark themes
+- Skill detail dialogs with copyable invocation examples
+- Responsive desktop and mobile layouts
+
+The public repository contains the dashboard UI with an empty catalog. It does not contain personal Skill names, descriptions, invocation names, installation sources, local paths, installed Skills, plugin packages, account data, credentials, or API keys.
+
+## Refreshing the catalog
+
+This repository is intentionally a blank public dashboard. Keep any personal catalog data in a private local copy. A local-only scanner or data import can be added outside this repository, with no generated personal catalog committed or published.
+
+## License
+
+The dashboard source is provided for personal use. The included font license is in [`src/OFL.txt`](src/OFL.txt).

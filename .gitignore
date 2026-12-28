@@ -1,0 +1,15 @@
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+coverage/
+.vscode/
+.idea/
+# local generated artifacts
+预览/
+Skill-Atlas-完整项目.zip
+__pycache__/
+.taste-skill/
