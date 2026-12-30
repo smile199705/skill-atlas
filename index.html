@@ -292,7 +292,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 </template>
 <script>
-const items=[], snapshot='隐私安全空白模板';
+let items=[], snapshot='隐私安全空白模板';
 const examples={};
 function promptFor(t){
  const task=examples[t.id]||'我想使用「'+t.title+'」。请结合以下需求说明需要哪些材料，并给出具体步骤。\n我的需求：____'
@@ -335,7 +335,7 @@ $('#symbols').innerHTML=Object.entries(paths).map(([id,d])=>'<symbol id="i-'+id+
 const icon=(id)=>'<svg class="i" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><use href="#i-'+id+'"/></svg>'
 $$('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon))
 const categories={全部:['grid']}
-const names=Object.keys(categories),byId=new Map(items.map(i=>[i.id,i]))
+let names=Object.keys(categories),byId=new Map(items.map(i=>[i.id,i]))
 const marks={};
 const hues=['#acdfff,#4765ed','#d3f3ff,#4c78f2','#ffbc47,#ed7721','#43b5e8,#1e72c6','#fa8abe,#cb3c93','#46cb78,#0c905c','#939df7,#5660cc','#45546b,#182636']
 function logo(t){
@@ -384,7 +384,43 @@ function card(t){
 }
 const keywords={}
 const norm=s=>s.toLowerCase().replace(/[\s._$:–-]/g,'')
-items.forEach(t=>t.search=norm([t.title,t.cmd,t.id,t.cat,t.desc,keywords[t.id]||'',...t.loc.flatMap(l=>[l.source,l.alias||''])].join(' ')))
+function indexItems(){items.forEach(t=>t.search=norm([t.title,t.cmd,t.id,t.cat,t.desc,keywords[t.id]||'',...(t.loc||[]).flatMap(l=>[l.source,l.alias||''])].join(' ')))}
+indexItems()
+function cleanLocalText(value,limit=240){return String(value??'').replace(/-----BEGIN [^-]+-----.*?-----END [^-]+-----/gs,'[redacted]').replace(/\bsk-[A-Za-z0-9_-]{10,}\b/g,'[redacted]').replace(/\/Users\/[^\s"'<>]+|\/Volumes\/[^\s"'<>]+/g,'[local path removed]').slice(0,limit)}
+function applyLocalCatalog(payload){
+ const incoming=Array.isArray(payload?.items)?payload.items:[]
+ const used=new Set()
+ const localItems=incoming.map((item,index)=>{
+  const title=cleanLocalText(item?.title||item?.id||'本地技能',120)||'本地技能'
+  const base=cleanLocalText(item?.id||title,100).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||('local-skill-'+(index+1))
+  let id=base,n=2
+  while(used.has(id)){id=base+'-'+n++;}
+  used.add(id)
+  return {id,cat:'本地技能',title,desc:cleanLocalText(item?.desc||'',240),cmd:title,loc:[{source:'本机私有',plugin:'',version:''}]}
+ })
+ items.splice(0,items.length,...localItems)
+ snapshot=cleanLocalText(payload?.snapshot||'本机实时扫描',40)
+ categories['本地技能']=['layers','#3c614e','#ebf8f0']
+ names=Object.keys(categories)
+ byId=new Map(items.map(i=>[i.id,i]))
+ if(!sources.includes('本机私有'))sources.push('本机私有')
+ indexItems()
+ $('#subtitle').innerHTML='本机环境 · <strong>'+items.length+'</strong> 个 Skill'
+ render()
+ categoriesBar()
+}
+async function connectLocalConnector(){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),1800)
+ const init={headers:{'X-Skill-Atlas-Client':'Skill Atlas Public Shell/1'},signal:controller.signal}
+ try{
+  const health=await fetch('http://127.0.0.1:4178/health',init)
+  if(!health.ok)return
+  const response=await fetch('http://127.0.0.1:4178/api/catalog',init)
+  if(!response.ok)return
+  applyLocalCatalog(await response.json())
+ }catch{}
+ finally{clearTimeout(timer)}
+}
 function results(){
  const words=state.query.trim().split(/\s+/).map(norm)
  let a=items.filter(t=>(!state.only||saved.has(t.id))&&(state.cat==='全部'||state.cat===t.cat)&&(state.source==='全部来源'||t.loc.some(l=>l.source===state.source))&&words.every(w=>t.search.includes(w)))
@@ -503,6 +539,7 @@ document.addEventListener('focusin',e=>{if(!e.target.closest('.menuwrap'))closeM
 let lastWidth=innerWidth
 window.addEventListener('resize',()=>{if(lastWidth!==innerWidth){lastWidth=innerWidth;closeMenus();categoriesBar()}})
 refresh()
+connectLocalConnector()
 document.fonts.ready.then(categoriesBar)
 
 </script>

@@ -24,11 +24,11 @@ Then open <http://localhost:8000>.
 - Skill detail dialogs with copyable invocation examples
 - Responsive desktop and mobile layouts
 
-The public repository contains the dashboard UI with an empty catalog. It does not contain personal Skill names, descriptions, invocation names, installation sources, local paths, installed Skills, plugin packages, account data, credentials, or API keys.
+The public repository contains the dashboard UI with an empty catalog. When a separately installed local Connector is running, the page can request sanitized metadata from `127.0.0.1`. The Connector keeps that data on the current computer. The repository does not contain personal Skill names, descriptions, invocation names, installation sources, local paths, installed Skills, plugin packages, account data, credentials, or API keys.
 
 ## Refreshing the catalog
 
-This repository is intentionally a blank public dashboard. Keep any personal catalog data in a private local copy. A local-only scanner or data import can be added outside this repository, with no generated personal catalog committed or published.
+This repository is intentionally a blank public dashboard. A local Connector can discover and read allowlisted Skill roots on the current computer, then return metadata directly to the browser over loopback. No generated personal catalog is committed or published.
 
 ## License
 
