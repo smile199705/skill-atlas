@@ -104,6 +104,7 @@ class ConnectorHandler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Access-Control-Allow-Headers", "X-Skill-Atlas-Client")
             self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
             self.send_header("Vary", "Origin")
 
     def _json(self, payload: dict[str, object], status: HTTPStatus = HTTPStatus.OK) -> None:
