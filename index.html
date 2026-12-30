@@ -410,7 +410,7 @@ function applyLocalCatalog(payload){
  categoriesBar()
 }
 async function connectLocalConnector(){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),1800)
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000)
  const init={headers:{'X-Skill-Atlas-Client':'Skill Atlas Public Shell/1'},signal:controller.signal}
  try{
   const health=await fetch('http://127.0.0.1:4178/health',init)
