@@ -58,6 +58,15 @@ dialog{background:var(--surface);color:var(--fg);border:0;border-radius:24px;max
 
 @media(min-width:681px) and (max-width:860px){.intro{width:47%}#popular{font-size:12px;gap:9px}}
 @media(max-width:680px){.dark .hero form{background:#18343c;color:#e2fbfa;border-color:#396067}.dark #q,.dark #clear{color:white}.dark #q::placeholder{color:#b9cdd2}}
+.local-connector{display:flex;align-items:center;gap:10px;margin-top:14px;min-height:34px;font-size:13px;color:#527078}
+.local-connector-status{max-width:430px}
+.local-connect{border:1px solid #9ecbc2;background:#effaf7;color:#126c60;border-radius:999px;padding:8px 14px;font:inherit;font-weight:650;cursor:pointer;white-space:nowrap}
+.local-connect:hover{background:#dff4ef}
+.local-connector[data-state=connected] .local-connector-status{color:#187764}
+.local-connector[data-state=connecting] .local-connector-status{color:#896a2a}
+.local-connector[data-state=denied] .local-connector-status{color:#a34d43}
+.dark .local-connector{color:#a6c4c7}.dark .local-connect{border-color:#427c75;background:#183e3b;color:#d9fffa}.dark .local-connect:hover{background:#24534e}
+@media(max-width:680px){.local-connector{align-items:flex-start;flex-direction:column}.local-connector-status{max-width:none}}
 </style>
 </head>
 <body>
@@ -78,6 +87,7 @@ Skill Atlas</a>
 <div class="wrap"><div class="intro">
 <h1>我的技能图鉴<svg viewBox="0 0 44 40" width="42" height="40" aria-hidden="true"><path d="M7 20 11 5M19 23 32 10M23 34 40 31" stroke="#fa8141" fill="none" stroke-width="5" stroke-linecap="round"/></svg></h1>
 <p id="subtitle"></p>
+<div class="local-connector" id="localConnector" data-state="idle"><span class="local-connector-status" id="localConnectorStatus" role="status">正在检查本机连接权限…</span><button class="local-connect" id="connectLocal" data-action="connect-local" type="button">连接本机</button></div>
 <form role="search" id="searchbox"><span data-icon="search"></span><input type="search" id="q" autocomplete="off" placeholder="搜索技能名称、功能或关键词…" aria-label="搜索技能"><button id="clear" data-action="clear" hidden type="button" aria-label="清空搜索" class="plain"><span data-icon="x"></span></button><kbd>⌘ K</kbd></form>
 
 </div></div>
@@ -409,17 +419,57 @@ function applyLocalCatalog(payload){
  render()
  categoriesBar()
 }
-async function connectLocalConnector(){
+let localPermission
+function setLocalConnectorStatus(message,state='idle',showButton=true){
+ const box=$('#localConnector'),status=$('#localConnectorStatus'),button=$('#connectLocal')
+ if(!box||!status||!button)return
+ box.dataset.state=state
+ status.textContent=message
+ button.hidden=!showButton
+ button.textContent=state==='connected'?'重新扫描':'连接本机'
+}
+async function readLoopbackPermission(){
+ if(!navigator.permissions?.query)return 'prompt'
+ try{
+  const permission=await navigator.permissions.query({name:'loopback-network'})
+  if(localPermission!==permission){
+   localPermission=permission
+   permission.addEventListener('change',()=>{
+    if(permission.state==='granted')connectLocalConnector()
+    else setLocalConnectorStatus(permission.state==='denied'?'浏览器已拒绝本机访问，请在站点权限中开启 Loopback network。':'点击“连接本机”授予本机访问权限。',permission.state==='denied'?'denied':'idle',true)
+   })
+  }
+  return permission.state
+ }catch{return 'prompt'}
+}
+async function connectLocalConnector({userGesture=false}={}){
+ const permission=await readLoopbackPermission()
+ if(!userGesture&&permission!=='granted'){
+  setLocalConnectorStatus(permission==='denied'?'浏览器已拒绝本机访问，请在站点权限中开启 Loopback network。':'点击“连接本机”授予本机访问权限。',permission==='denied'?'denied':'idle',true)
+  return
+ }
+ if(permission==='denied'){
+  setLocalConnectorStatus('浏览器已拒绝本机访问，请在站点权限中开启 Loopback network。','denied',true)
+  return
+ }
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000)
- const init={headers:{'X-Skill-Atlas-Client':'Skill Atlas Public Shell/1'},signal:controller.signal}
+ const init={mode:'cors',headers:{'X-Skill-Atlas-Client':'Skill Atlas Public Shell/1'},signal:controller.signal,targetAddressSpace:'loopback'}
+ setLocalConnectorStatus('正在连接本机 Connector…','connecting',false)
  try{
   const health=await fetch('http://127.0.0.1:4178/health',init)
-  if(!health.ok)return
+  if(!health.ok)throw new Error('health_failed')
   const response=await fetch('http://127.0.0.1:4178/api/catalog',init)
-  if(!response.ok)return
+  if(!response.ok)throw new Error('catalog_failed')
   applyLocalCatalog(await response.json())
- }catch{}
- finally{clearTimeout(timer)}
+  setLocalConnectorStatus('已连接本机 · '+items.length+' 个 Skill','connected',true)
+ }catch{
+  setLocalConnectorStatus('未连接本机。请启动 Connector，并在站点权限中允许 Loopback network 后重试。','denied',true)
+ }finally{clearTimeout(timer)}
+}
+async function prepareLocalConnector(){
+ const permission=await readLoopbackPermission()
+ if(permission==='granted')connectLocalConnector()
+ else setLocalConnectorStatus(permission==='denied'?'浏览器已拒绝本机访问，请在站点权限中开启 Loopback network。':'点击“连接本机”授予本机访问权限。',permission==='denied'?'denied':'idle',true)
 }
 function results(){
  const words=state.query.trim().split(/\s+/).map(norm)
@@ -519,6 +569,7 @@ document.addEventListener('click',e=>{
  case 'all':case 'saved':reset(d.action==='saved');goCatalog();break
  case 'reset':reset();goCatalog();break
  case 'theme':{const on=!document.documentElement.classList.contains('dark');theme(on);put('night',on);break}
+ case 'connect-local':connectLocalConnector({userGesture:true});break
  case 'about':about();break
  case 'help':help();break
  case 'close':dialog.close();break
@@ -539,7 +590,7 @@ document.addEventListener('focusin',e=>{if(!e.target.closest('.menuwrap'))closeM
 let lastWidth=innerWidth
 window.addEventListener('resize',()=>{if(lastWidth!==innerWidth){lastWidth=innerWidth;closeMenus();categoriesBar()}})
 refresh()
-connectLocalConnector()
+prepareLocalConnector()
 document.fonts.ready.then(categoriesBar)
 
 </script>
