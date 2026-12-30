@@ -23,6 +23,23 @@ CLIENT_HEADER = "Skill Atlas Public Shell/1"
 PUBLIC_ORIGIN = "https://smile199705.github.io"
 
 
+def resolve_panel_file() -> Path:
+    configured = os.environ.get("SKILL_ATLAS_PANEL", "").strip()
+    candidates = [
+        Path(configured).expanduser() if configured else None,
+        Path(__file__).resolve().parent.parent / "index.html",
+        Path(__file__).resolve().parent.parent / "Skillscape-技能图鉴" / "index.html",
+        Path(__file__).with_name("panel.html"),
+    ]
+    for candidate in candidates:
+        if candidate and candidate.is_file() and not candidate.is_symlink():
+            return candidate
+    return Path(__file__).resolve().parent.parent / "index.html"
+
+
+PANEL_FILE = resolve_panel_file()
+
+
 def origin_allowed(origin: str) -> bool:
     if origin == PUBLIC_ORIGIN:
         return True
@@ -31,6 +48,11 @@ def origin_allowed(origin: str) -> bool:
     if origin.startswith("http://localhost:"):
         return True
     return False
+
+
+def loopback_host_allowed(host: str) -> bool:
+    hostname = host.split(":", 1)[0].strip("[]").lower()
+    return hostname in {"127.0.0.1", "localhost", "::1"}
 
 
 def add_candidate(candidates: list[Path], raw: Path) -> None:
@@ -96,7 +118,11 @@ class ConnectorHandler(BaseHTTPRequestHandler):
         return self.headers.get("Origin", "")
 
     def _authorized(self) -> bool:
-        return origin_allowed(self._origin()) and self.headers.get("X-Skill-Atlas-Client") == CLIENT_HEADER
+        origin = self._origin()
+        client_ok = self.headers.get("X-Skill-Atlas-Client") == CLIENT_HEADER
+        if origin:
+            return origin_allowed(origin) and client_ok
+        return loopback_host_allowed(self.headers.get("Host", "")) and client_ok
 
     def _cors_headers(self) -> None:
         origin = self._origin()
@@ -117,8 +143,21 @@ class ConnectorHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _panel(self) -> None:
+        try:
+            data = PANEL_FILE.read_bytes()
+        except OSError:
+            self._json({"ok": False, "error": "panel_not_found"}, HTTPStatus.NOT_FOUND)
+            return
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_OPTIONS(self) -> None:
-        if not origin_allowed(self._origin()):
+        if not origin_allowed(self._origin()) and not loopback_host_allowed(self.headers.get("Host", "")):
             self.send_error(HTTPStatus.FORBIDDEN)
             return
         self.send_response(HTTPStatus.NO_CONTENT)
@@ -126,11 +165,14 @@ class ConnectorHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:
+        route = urlparse(self.path).path
+        if route in {"/", "/panel"} and loopback_host_allowed(self.headers.get("Host", "")):
+            self._panel()
+            return
         if not self._authorized():
             self._json({"ok": False, "error": "origin_not_allowed"}, HTTPStatus.FORBIDDEN)
             return
 
-        route = urlparse(self.path).path
         if route == "/health":
             self._json(
                 {

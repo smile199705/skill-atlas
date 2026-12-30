@@ -413,7 +413,6 @@ function applyLocalCatalog(payload){
  categories['本地技能']=['layers','#3c614e','#ebf8f0']
  names=Object.keys(categories)
  byId=new Map(items.map(i=>[i.id,i]))
- if(!sources.includes('本机私有'))sources.push('本机私有')
  indexItems()
  $('#subtitle').innerHTML='本机环境 · <strong>'+items.length+'</strong> 个 Skill'
  render()
